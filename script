@@ -1,0 +1,142 @@
+-- [[ RIVALS PREMIUM MOBILE V1.2 ]]
+-- KEY: RIVALS-7788-9900
+
+local Key = "RIVALS-7788-9900"
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+
+getgenv().SilentAim = false
+getgenv().ESPEnabled = false
+getgenv().Noclip = false
+getgenv().InfJump = false -- 무한 점프 변수
+getgenv().TeamCheck = true
+getgenv().FOV = 150
+
+-- [ 1. 사일런트 에임 로직 ]
+local function GetTarget()
+    local nearest = nil
+    local lastDist = getgenv().FOV
+    for _, v in pairs(Players:GetPlayers()) do
+        if v ~= LocalPlayer and v.Character and v.Character:FindFirstChild("Head") and v.Character.Humanoid.Health > 0 then
+            if getgenv().TeamCheck and v.Team == LocalPlayer.Team then continue end
+            local pos, onScreen = Camera:WorldToViewportPoint(v.Character.Head.Position)
+            if onScreen then
+                local dist = (Vector2.new(pos.X, pos.Y) - Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)).Magnitude
+                if dist < lastDist then
+                    nearest = v.Character.Head
+                    lastDist = dist
+                end
+            end
+        end
+    end
+    return nearest
+end
+
+local old; old = hookmetamethod(game, "__namecall", function(self, ...)
+    local method = getnamecallmethod()
+    if getgenv().SilentAim and (method == "Raycast" or method == "FindPartOnRayWithIgnoreList") then
+        local target = GetTarget()
+        if target then
+            return old(self, Ray.new(Camera.CFrame.Position, (target.Position - Camera.CFrame.Position).Unit * 1000), ...)
+        end
+    end
+    return old(self, ...)
+end)
+
+-- [ 2. 노클립 & 무한 점프 로직 ]
+UIS.JumpRequest:Connect(function()
+    if getgenv().InfJump and LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid") then
+        LocalPlayer.Character:FindFirstChildOfClass("Humanoid"):ChangeState("Jumping")
+    end
+end)
+
+RunService.Stepped:Connect(function()
+    if getgenv().Noclip and LocalPlayer.Character then
+        for _, part in pairs(LocalPlayer.Character:GetDescendants()) do
+            if part:IsA("BasePart") then part.CanCollide = false end
+        end
+    end
+end)
+
+-- [ 3. ESP 로직 ]
+local function CreateHighlight(plr)
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "RivalESP"
+    highlight.FillTransparency = 0.5
+    highlight.OutlineTransparency = 0
+    highlight.Parent = plr.Character
+    
+    RunService.RenderStepped:Connect(function()
+        if plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+            highlight.Enabled = getgenv().ESPEnabled and (not getgenv().TeamCheck or plr.Team ~= LocalPlayer.Team)
+            highlight.Adornee = plr.Character
+            highlight.FillColor = (plr.Team == LocalPlayer.Team) and Color3.new(0,1,0) or Color3.new(1,0,0)
+        else
+            highlight.Enabled = false
+        end
+    end)
+end
+
+Players.PlayerAdded:Connect(function(plr) plr.CharacterAdded:Connect(function() wait(1) CreateHighlight(plr) end) end)
+for _, v in pairs(Players:GetPlayers()) do if v ~= LocalPlayer then CreateHighlight(v) end end
+
+-- [ 4. 모바일 UI ]
+local ScreenGui = Instance.new("ScreenGui", game.CoreGui)
+local Main = Instance.new("Frame", ScreenGui)
+Main.Size = UDim2.new(0, 200, 0, 300)
+Main.Position = UDim2.new(0.5, -100, 0.5, -150)
+Main.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+Main.Active = true
+Main.Draggable = true
+
+local Title = Instance.new("TextLabel", Main)
+Title.Size = UDim2.new(1, 0, 0, 35)
+Title.Text = "RIVALS PREMIUM V1.2"
+Title.TextColor3 = Color3.new(1,1,1)
+Title.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
+
+local KeyBox = Instance.new("TextBox", Main)
+KeyBox.Size = UDim2.new(0.8, 0, 0, 35)
+KeyBox.Position = UDim2.new(0.1, 0, 0.2, 0)
+KeyBox.PlaceholderText = "Enter Key..."
+
+local Login = Instance.new("TextButton", Main)
+Login.Size = UDim2.new(0.8, 0, 0, 35)
+Login.Position = UDim2.new(0.1, 0, 0.4, 0)
+Login.Text = "Login"
+Login.BackgroundColor3 = Color3.fromRGB(0, 120, 255)
+
+local btns = Instance.new("ScrollingFrame", Main)
+btns.Size = UDim2.new(1, 0, 0.65, 0)
+btns.Position = UDim2.new(0, 0, 0.35, 0)
+btns.Visible = false
+btns.BackgroundTransparency = 1
+btns.CanvasSize = UDim2.new(0, 0, 1.5, 0)
+
+local function MakeBtn(txt, y, callback)
+    local b = Instance.new("TextButton", btns)
+    b.Size = UDim2.new(0.8, 0, 0, 35)
+    b.Position = UDim2.new(0.1, 0, 0, y)
+    b.Text = txt .. ": OFF"
+    b.BackgroundColor3 = Color3.fromRGB(150, 40, 40)
+    b.MouseButton1Click:Connect(function()
+        local state = callback()
+        b.Text = txt .. (state and ": ON" or ": OFF")
+        b.BackgroundColor3 = state and Color3.fromRGB(40, 150, 40) or Color3.fromRGB(150, 40, 40)
+    end)
+end
+
+Login.MouseButton1Click:Connect(function()
+    if KeyBox.Text == Key then
+        Login.Visible = false; KeyBox.Visible = false; btns.Visible = true
+        Title.Text = "AUTHORIZED"
+    end
+end)
+
+MakeBtn("Silent Aim", 10, function() getgenv().SilentAim = not getgenv().SilentAim return getgenv().SilentAim end)
+MakeBtn("ESP Visuals", 55, function() getgenv().ESPEnabled = not getgenv().ESPEnabled return getgenv().ESPEnabled end)
+MakeBtn("Noclip", 100, function() getgenv().Noclip = not getgenv().Noclip return getgenv().Noclip end)
+MakeBtn("Inf Jump", 145, function() getgenv().InfJump = not getgenv().InfJump return getgenv().InfJump end)
